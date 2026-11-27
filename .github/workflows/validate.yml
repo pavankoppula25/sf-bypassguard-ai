@@ -1,0 +1,41 @@
+name: Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      SFDX_AUTH_URL: ${{ secrets.SFDX_AUTH_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Explain how to enable org validation
+        if: env.SFDX_AUTH_URL == ''
+        run: echo "Add an SFDX_AUTH_URL repository secret to deploy and run the Apex tests against a Salesforce org."
+
+      - name: Install Salesforce CLI
+        if: env.SFDX_AUTH_URL != ''
+        run: npm install --global @salesforce/cli
+
+      - name: Log in to the org
+        if: env.SFDX_AUTH_URL != ''
+        run: |
+          echo "$SFDX_AUTH_URL" > auth.txt
+          sf org login sfdx-url --sfdx-url-file auth.txt --alias ci
+          rm auth.txt
+
+      - name: Validate deployment and run tests
+        if: env.SFDX_AUTH_URL != ''
+        run: >
+          sf project deploy validate
+          --source-dir force-app --source-dir examples
+          --target-org ci
+          --test-level RunSpecifiedTests
+          --tests AutomationBypassTest --tests TriggerHandlerTest --tests AutomationBypassAdminTest
+          --tests BypassControllerTest --tests BypassExpiryJobTest --tests BypassFlowCheckTest
+          --tests AccountTriggerHandlerTest --tests AgentBypassActionsTest --tests BypassAdvisorTest
+          --wait 30
